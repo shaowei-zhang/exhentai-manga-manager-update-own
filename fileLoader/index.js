@@ -44,8 +44,8 @@ const geneCover = async (filepath, type) => {
   await fs.promises.copyFile(tempCoverPath, copyTempCoverPath)
   await sharp(copyTempCoverPath, { failOnError: false })
     .resize(500, 707, {
-      fit: 'contain',
-      background: '#303133'
+      fit: 'cover',
+      position: sharp.strategy.attention
     })
     .toFile(coverPath)
   return { targetFilePath, coverPath, pageCount, bundleSize, mtime, coverHash }

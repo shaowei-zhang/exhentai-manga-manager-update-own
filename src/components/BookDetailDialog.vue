@@ -1,15 +1,11 @@
 <template>
   <el-dialog v-model="dialogVisibleBookDetail"
-    fullscreen
+    :modal="false"
+    width="420px"
     class="dialog-detail"
   >
-    <template #header>
-      <p class="detail-book-title">
-        <span class="url-link" @click="openUrl(bookDetail.url)" @contextmenu="onMangaTitleContextMenu($event, bookDetail)">{{getDisplayTitle(bookDetail)}}</span>
-      </p>
-    </template>
     <el-row :gutter="20" class="book-detail-card">
-      <el-col :span="6">
+      <el-col :span="6" class="detail-side">
         <el-row class="book-detail-function book-detail-cover-frame">
           <img
             class="book-detail-cover"
@@ -26,10 +22,12 @@
           <div class="next-manga-pane" @click="$emit('jumpMangeDetail', 1)"><el-icon text><CaretRight20Regular /></el-icon></div>
           <div class="prev-manga-pane" @click="$emit('jumpMangeDetail', -1)"><el-icon text><CaretLeft20Regular /></el-icon></div>
         </el-row>
-        <el-row :gutter="20" class="book-detail-rate">
-          <el-rate v-model="bookDetail.rating" size="large" allow-half @change="saveBook(bookDetail)"/>
-        </el-row>
-        <el-row class="book-detail-function">
+        <p class="detail-title-text url-link"
+          @click="openUrl(bookDetail.url)"
+          @contextmenu="onMangaTitleContextMenu($event, bookDetail)"
+          :title="getDisplayTitle(bookDetail)"
+        >{{getDisplayTitle(bookDetail)}}</p>
+        <el-row class="book-detail-function detail-meta">
           <el-descriptions :column="1">
             <el-descriptions-item :label="$t('m.pageCount')+':'" :class-name="bookDetail.pageDiff ? 'text-red' : ''">
               {{bookDetail.pageCount}} | {{bookDetail.filecount}}
@@ -64,7 +62,7 @@
           <el-button type="primary" plain @click="showFile(bookDetail.filepath)">{{$t('m.openMangaFileLocation')}}</el-button>
         </el-row>
       </el-col>
-      <el-col :span="setting.showComment ? 10 : 18">
+      <el-col :span="18" class="detail-main">
         <el-scrollbar class="book-tag-frame">
           <div v-if="editingTag">
             <div class="edit-line">
@@ -102,16 +100,36 @@
               <el-button @click="pasteTagClipboard(bookDetail)">{{$t('m.pasteTagClipboard')}}</el-button>
             </el-space>
           </div>
-          <div v-else>
-            <el-descriptions :column="1">
+          <div v-else class="detail-info">
+            <el-descriptions :column="1" direction="vertical">
               <el-descriptions-item :label="$t('m.title')+':'">{{bookDetail.title_jpn}}</el-descriptions-item>
               <el-descriptions-item :label="$t('m.englishTitle')+':'">{{bookDetail.title}}</el-descriptions-item>
               <el-descriptions-item :label="$t('m.filename')+':'">{{returnFileNameWithExt(bookDetail.filepath)}}</el-descriptions-item>
               <el-descriptions-item :label="$t('m.fileLocation')+':'">{{returnDirname(bookDetail.filepath)}}</el-descriptions-item>
               <el-descriptions-item :label="$t('m.category')+':'">
-                <el-tag type="info" class="book-tag" @click="$emit('searchFromTag', `cat:${bookDetail.category}`)">{{bookDetail.category}}</el-tag>
+                <el-tag v-if="bookDetail.category" type="info" class="book-tag" @click="$emit('searchFromTag', `cat:${bookDetail.category}`)">{{bookDetail.category}}</el-tag>
+                <div v-if="bookDetail.tags && bookDetail.tags.misc && bookDetail.tags.misc.length" class="detail-misc-tags">
+                  <el-popover
+                    effect="dark"
+                    trigger="hover"
+                    :content="resolvedTranslation.misc?.[tag]?.intro || tag"
+                    :disabled="!resolvedTranslation.misc?.[tag]?.intro"
+                    placement="top-start"
+                    :show-after="500"
+                    width="300px"
+                    v-for="tag in bookDetail.tags.misc" :key="tag"
+                  >
+                    <template #reference>
+                      <el-tag
+                        type="info"
+                        class="book-tag"
+                        @click="$emit('searchFromTag', tag, 'misc')"
+                      >{{resolvedTranslation.misc?.[tag]?.name || tag }}</el-tag>
+                    </template>
+                  </el-popover>
+                </div>
               </el-descriptions-item>
-              <el-descriptions-item v-for="(tagArr, key) in bookDetail.tags" :label="resolvedTranslation[key]?._name || key + ':'" :key="key">
+              <el-descriptions-item v-for="(tagArr, key) in detailTagGroups" :label="resolvedTranslation[key]?._name || key + ':'" :key="key">
                 <el-popover
                   effect="dark"
                   trigger="hover"
@@ -133,13 +151,12 @@
               </el-descriptions-item>
             </el-descriptions>
           </div>
-        </el-scrollbar>
-      </el-col>
-      <el-col :span="8" v-if="setting.showComment">
-        <el-scrollbar class="book-comment-frame">
-          <div class="book-comment" v-for="comment in comments" :key="comment.id">
-            <div class="book-comment-postby">{{comment.author}}<span class="book-comment-score">{{comment.score}}</span></div>
-            <p class="book-comment-content" @contextmenu="onMangaCommentContextMenu($event, comment)">{{comment.content}}</p>
+          <div v-if="setting.showComment" class="detail-comments">
+            <p class="detail-section-title">{{$t('m.comment')}}</p>
+            <div class="book-comment" v-for="comment in comments" :key="comment.id">
+              <div class="book-comment-postby">{{comment.author}}<span class="book-comment-score">{{comment.score}}</span></div>
+              <p class="book-comment-content" @contextmenu="onMangaCommentContextMenu($event, comment)">{{comment.content}}</p>
+            </div>
           </div>
         </el-scrollbar>
       </el-col>
@@ -148,7 +165,7 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { ref, watch, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ElMessageBox } from 'element-plus'
 import { CaretRight20Regular, CaretLeft20Regular } from '@vicons/fluent'
@@ -191,9 +208,13 @@ const emit = defineEmits([
   'searchFromTag',
   'jumpMangeDetail',
   'addToHistory',
+  'detailVisible',
 ])
 
 const dialogVisibleBookDetail = ref(false)
+watch(dialogVisibleBookDetail, (visible) => {
+  emit('detailVisible', visible)
+})
 
 const openBookDetail = (book, addToHistory = true) => {
   bookDetail.value = book
@@ -269,6 +290,7 @@ const deleteLocalBook = (book) => {
 }
 
 const comments = ref([])
+const detailTagGroups = computed(() => _.omit(bookDetail.value.tags || {}, ['misc']))
 const triggerShowComment = () => {
   if (setting.value.showComment) {
     setting.value.showComment = false
@@ -279,6 +301,14 @@ const triggerShowComment = () => {
   }
 }
 const getComments = (url) => {
+  if (bookDetail.value.comments && bookDetail.value.comments.length) {
+    comments.value = bookDetail.value.comments
+    return
+  }
+  if (url && !/e-hentai|exhentai/.test(url)) {
+    comments.value = []
+    return
+  }
   if (url) {
     ipcRenderer.invoke('get-ex-webpage', {
       url,
@@ -452,29 +482,64 @@ defineExpose({
 .url-link
   cursor: pointer
 .book-detail-card
+  .detail-side
+    display: flex
+    flex-direction: column
+    max-height: calc(100vh - 140px)
+    overflow-y: auto
+    padding-right: 8px
+  .detail-title-text
+    margin: 2px 4px 12px
+    font-size: 15px
+    font-weight: 600
+    line-height: 1.45
+    color: var(--el-text-color-primary)
+    word-break: break-word
+    white-space: normal
+    text-align: left
+    cursor: pointer
   .book-detail-function, .book-detail-rate
     justify-content: center
     margin-bottom: 10px
+  .book-detail-function
+    display: flex
+    flex-wrap: wrap
+    gap: 8px
+    .el-button
+      flex: 1 1 auto
+      margin: 0
+  .detail-meta
+    padding: 14px 16px
+    border: 1px solid rgba(59, 130, 246, 0.16)
+    border-radius: 14px
+    background: rgba(13, 24, 46, 0.6)
+    .el-descriptions
+      width: 100%
+    .el-descriptions__label
+      width: 88px
   .book-detail-cover-frame
     position: relative
-    width: 250px
-    margin: 0 auto
-    margin-bottom: 10px
+    width: 100%
+    max-width: 300px
+    margin: 0 auto 12px
     .book-detail-cover
-      width: 250px
-      height: 354px
+      display: block
+      width: 100%
+      height: auto
+      aspect-ratio: 0.707
       object-fit: cover
-      border-radius: 4px
+      border-radius: 14px
     .next-manga-pane, .prev-manga-pane
       position: absolute
-      bottom: 80px
+      bottom: 50%
+      margin-bottom: -40px
       cursor: pointer
       opacity: 0
       transition-delay: 0.5s
       background-color: rgba(0, 0, 0, 0.3)
       .el-icon
-        font-size: 34px
-        margin: 80px 0
+        font-size: 30px
+        margin: 26px 0
         color: #FFFFFF
     .next-manga-pane
       right: 0
@@ -488,8 +553,8 @@ defineExpose({
     .book-detail-star
       position: absolute
       cursor: pointer
-      right: -6px
-      top: -14px
+      right: 4px
+      top: 4px
   .edit-line
     margin: 4px 0
     .el-select, .el-select-v2
@@ -506,34 +571,51 @@ defineExpose({
     text-align: right
     width: 65px
 .book-tag-frame
-  height: calc(100vh - 100px)
-  overflow-y: auto
+  height: calc(100vh - 140px)
   padding-right: 10px
+  border: 1px solid rgba(59, 130, 246, 0.14)
+  border-radius: 16px
+  background: rgba(12, 22, 42, 0.72)
+  box-sizing: border-box
   text-align: left
+  .el-scrollbar__view
+    padding: 20px 24px
 .book-tag
   margin: 4px 6px
   cursor: pointer
 .tag-edit-buttons
   margin-top: 4px
-.book-comment-frame
-  text-align: left
-  height: calc(100vh - 100px)
-  overflow-y: auto
-  padding-right: 10px
-  .book-comment
-    .book-comment-postby
-      font-size: 12px
-      background-color: var(--el-fill-color-dark)
-      padding-left: 4px
-      color: var(--el-text-color-regular)
-    .book-comment-score
-      float: right
-      margin-right: 4px
-    .book-comment-content
-      font-size: 14px
-      white-space: pre-wrap
-      padding-left: 4px
-      color: var(--el-text-color-regular)
+.detail-section-title
+  margin: 22px 0 6px
+  padding-top: 16px
+  border-top: 1px solid rgba(255, 255, 255, 0.08)
+  font-size: 15px
+  font-weight: 700
+  color: var(--el-text-color-primary)
+.book-comment
+  padding: 10px 0
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06)
+  &:last-child
+    border-bottom: none
+  .book-comment-postby
+    display: flex
+    justify-content: space-between
+    gap: 10px
+    padding: 0
+    background: transparent
+    font-size: 12px
+    color: var(--el-text-color-secondary)
+  .book-comment-score
+    flex: none
+    margin: 0
+    color: var(--el-color-primary)
+  .book-comment-content
+    margin: 6px 0 0
+    padding: 0
+    font-size: 13px
+    line-height: 1.7
+    white-space: pre-wrap
+    color: var(--el-text-color-regular)
 
 // ---------- detail panel ----------
 .dialog-detail.el-dialog
@@ -588,4 +670,75 @@ defineExpose({
   margin-bottom: 8px
   .el-button
     flex: 1
+
+.detail-info
+  .detail-misc-tags
+    display: flex
+    flex-wrap: wrap
+    gap: 4px
+    margin-top: 8px
+  .el-descriptions__body
+    background: transparent
+    table
+      background: transparent
+  .el-descriptions__row
+    border-bottom: 1px solid rgba(255, 255, 255, 0.05)
+  .el-descriptions__label
+    display: block
+    width: auto !important
+    margin: 10px 0 2px
+    padding-bottom: 0 !important
+    text-align: left
+    font-size: 12px
+    color: var(--el-text-color-secondary)
+  .el-descriptions__content
+    display: block
+    padding-bottom: 8px
+    font-size: 13px
+    line-height: 1.6
+    color: var(--el-text-color-primary)
+    word-break: break-word
+  .el-descriptions__cell
+    padding-bottom: 0 !important
+  .book-tag
+    margin: 4px 6px 0 0
+
+// ---------- docked right panel ----------
+.dialog-detail.el-dialog
+  position: fixed
+  top: 0
+  right: 0
+  margin: 0
+  width: 420px
+  height: 100vh
+  overflow: hidden
+  border-left: 1px solid rgba(59, 130, 246, 0.22)
+  border-radius: 0
+  background: linear-gradient(180deg, #0a1326 0%, #070d1b 100%)
+  box-shadow: -20px 0 50px rgba(0, 0, 0, 0.5)
+  .el-dialog__header
+    height: 40px
+    padding: 6px 12px 0
+  .el-dialog__body
+    max-width: none
+    height: calc(100vh - 40px)
+    margin: 0
+    padding: 10px 16px 24px
+    overflow-y: auto
+  .book-detail-card
+    min-height: auto
+  .detail-side
+    max-height: none
+    overflow: visible
+    padding-right: 0
+  .book-tag-frame
+    height: auto
+    .el-scrollbar__wrap
+      overflow: visible
+    .el-scrollbar__view
+      padding: 16px
+  .detail-side, .detail-main
+    flex: 0 0 100% !important
+    width: 100% !important
+    max-width: 100% !important
 </style>

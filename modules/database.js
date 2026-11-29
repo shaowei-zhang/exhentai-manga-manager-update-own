@@ -83,6 +83,10 @@ const prepareMetadataModel = (databasePath) => {
       type: DataTypes.BOOLEAN,
       defaultValue: false
     },
+    comments: {
+      type: DataTypes.JSON,
+      defaultValue: []
+    },
   })
   return Metadata
 }

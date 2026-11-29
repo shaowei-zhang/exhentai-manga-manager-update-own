@@ -52,6 +52,10 @@ const getColumns = async (sequelize, tableName) => {
     await Manga.sync()
   }
   await Metadata.sync()
+  const metadataColumns = await getColumns(Metadata.sequelize, 'Metadata')
+  if (!metadataColumns.includes('comments')) {
+    await Metadata.sequelize.query('ALTER TABLE Metadata ADD COLUMN comments JSON')
+  }
 })()
 
 const logFile = fs.createWriteStream(path.join(STORE_PATH, 'log.txt'), { flags: 'w' })
@@ -579,6 +583,20 @@ ipcMain.handle('get-ex-webpage', async (event, { url, cookie }) => {
   }
 })
 
+ipcMain.handle('get-wnacg-html', async (event, url) => {
+  const options = {
+    headers: {
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
+    }
+  }
+  if (setting.proxy) options.agent = new HttpsProxyAgent(setting.proxy)
+  return await fetch(url, options)
+  .then(res => res.text())
+  .catch(e => {
+    sendMessageToWebContents(`Get wnacg page failed because ${e}`)
+  })
+})
+
 ipcMain.handle('post-data-ex', async (event, { url, data }) => {
   if (setting.proxy) {
     return await fetch(url, {
@@ -672,8 +690,8 @@ ipcMain.handle('use-new-cover', async (event, filepath) => {
     await fs.promises.copyFile(filepath, copyTempCoverPath)
     await sharp(copyTempCoverPath, { failOnError: false })
     .resize(500, 707, {
-      fit: 'contain',
-      background: '#303133'
+      fit: 'cover',
+      position: sharp.strategy.attention
     })
     .toFile(coverPath)
     return coverPath

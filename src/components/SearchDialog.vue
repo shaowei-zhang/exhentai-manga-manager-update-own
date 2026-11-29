@@ -362,11 +362,185 @@ const resolveHentagResult = (data) => {
   return ehSearchResultList.value
 }
 
+const wnacgCategoryMap = {
+  '同人誌': 'Doujinshi',
+  '同人志': 'Doujinshi',
+  '單行本': 'Manga',
+  '单行本': 'Manga',
+  '畫集': 'Artist CG',
+  '画集': 'Artist CG',
+  '遊戲CG': 'Game CG',
+  '游戏CG': 'Game CG',
+  '寫真': 'Cosplay',
+  '写真': 'Cosplay',
+  '圖片集': 'Image Set',
+  '图片集': 'Image Set',
+  'AI圖集': 'Image Set',
+  'AI图集': 'Image Set',
+  '非H': 'Non-H'
+}
+const resolveWnacgCategory = (raw) => {
+  if (!raw) return ''
+  if (wnacgCategoryMap[raw]) return wnacgCategoryMap[raw]
+  if (/同人/.test(raw)) return 'Doujinshi'
+  if (/單行本|单行本/.test(raw)) return 'Manga'
+  if (/畫集|画集/.test(raw)) return 'Artist CG'
+  if (/遊戲CG|游戏CG/.test(raw)) return 'Game CG'
+  if (/寫真|写真|cosplay/i.test(raw)) return 'Cosplay'
+  if (/AI圖集|AI图集|圖片集|图片集/.test(raw)) return 'Image Set'
+  if (/非H/.test(raw)) return 'Non-H'
+  return 'Misc'
+}
+const normalizeWnacgTitle = (str) => (str || '')
+  .toLowerCase()
+  .replace(/\[[^\]]*\]/g, ' ')
+  .replace(/[（(][^）)]*[）)]/g, ' ')
+  .replace(/\.(zip|rar|7z|cbr|cbz|pdf|epub)$/i, '')
+  .replace(/[^\p{L}\p{N}]+/gu, ' ')
+  .trim()
+const getWnacgHtml = (url) => ipcRenderer.invoke('get-wnacg-html', url)
+const searchWnacgAlbum = async (keyword) => {
+  const html = await getWnacgHtml(`https://www.wnacg.com/search/?q=${encodeURIComponent(keyword)}`)
+  if (!html) return null
+  const doc = new DOMParser().parseFromString(html, 'text/html')
+  const seen = new Set()
+  const candidates = []
+  doc.querySelectorAll('a[href*="photos-index-aid-"]').forEach(a => {
+    const href = a.getAttribute('href') || ''
+    const aid = (href.match(/photos-index-aid-(\d+)/) || [])[1]
+    const text = a.textContent.trim()
+    if (!aid || !text || seen.has(aid)) return
+    seen.add(aid)
+    candidates.push({ aid, title: text, url: `https://www.wnacg.com/photos-index-aid-${aid}.html` })
+  })
+  if (!candidates.length) return null
+  const keywordNorm = normalizeWnacgTitle(keyword)
+  const keywordWords = keywordNorm.split(' ').filter(word => word.length > 1)
+  const scored = candidates.map(candidate => {
+    const titleNorm = normalizeWnacgTitle(candidate.title)
+    let score = 0
+    if (keywordNorm && titleNorm) {
+      if (titleNorm.includes(keywordNorm) || keywordNorm.includes(titleNorm)) score += 5
+      score += keywordWords.filter(word => titleNorm.includes(word)).length
+    }
+    return { ...candidate, score }
+  })
+  scored.sort((a, b) => b.score - a.score)
+  return scored[0]
+}
+const getBookInfoFromWnacg = async (book) => {
+  const rawKeyword = returnTrimFileName(book)
+  const cleanedKeyword = rawKeyword.replace(/^\s*\[[^\]]*\]\s*/, '').trim() || rawKeyword
+  let album = await searchWnacgAlbum(cleanedKeyword)
+  if (!album && cleanedKeyword !== rawKeyword) album = await searchWnacgAlbum(rawKeyword)
+  if (!album) throw new Error('No wnacg search result')
+  const html = await getWnacgHtml(album.url)
+  if (!html) throw new Error('Empty wnacg album page')
+  const doc = new DOMParser().parseFromString(html, 'text/html')
+  const conn = doc.querySelector('.asTBcell.uwconn')
+  let wnacgCategory = ''
+  if (conn) {
+    conn.querySelectorAll('label').forEach(label => {
+      const text = label.textContent.trim()
+      if (/^分[類类]/.test(text)) wnacgCategory = text.replace(/^分[類类][:：]?/, '').trim()
+    })
+  }
+  const scrapedTags = [...doc.querySelectorAll('.addtags a.tagshow')]
+    .map(a => a.textContent.trim())
+    .filter(Boolean)
+  const comments = [...doc.querySelectorAll('.pl_pv')].map((el, index) => {
+    const metaText = (el.querySelector('.pl_pv_m')?.textContent || '').trim()
+    return {
+      id: `wnacg-${album.aid}-${index}`,
+      author: (el.querySelector('.pl_pv_n')?.textContent || '').trim(),
+      content: (el.querySelector('.pl_pv_c')?.textContent || '').trim(),
+      score: (metaText.match(/\d+/g) || []).pop() || ''
+    }
+  }).filter(comment => comment.content)
+  book.tags = book.tags || {}
+  const addTag = (category, tag) => {
+    if (!tag) return
+    book.tags[category] = _.uniq([...(book.tags[category] || []), tag])
+  }
+  const titleSource = `${album.title || ''} ${returnTrimFileName(book)}`
+  const firstBracket = (album.title || '').match(/^\s*\[([^\]]+)\]/)?.[1] || ''
+  let artistFromTitle = ''
+  let groupFromTitle = ''
+  if (firstBracket && !/中国翻訳|中国語|漢化|汉化|中文|DL版|無修正|无修正|AI/i.test(firstBracket)) {
+    const pair = /^(.+?)\s*[（(](.+?)[）)]$/.exec(firstBracket)
+    if (pair) {
+      groupFromTitle = pair[1].trim()
+      artistFromTitle = pair[2].trim()
+    } else {
+      artistFromTitle = firstBracket.trim()
+    }
+  }
+  if (artistFromTitle) addTag('artist', artistFromTitle)
+  if (groupFromTitle) addTag('group', groupFromTitle)
+  if (/中国翻訳|中国語|漢化|汉化|中文|chinese|translated/i.test(titleSource)) {
+    addTag('language', 'chinese')
+    addTag('language', 'translated')
+  }
+  const remainTags = []
+  scrapedTags.forEach(tag => {
+    if (tag === artistFromTitle || tag === groupFromTitle) return
+    const mappedCategory = tag2cat.value[tag]
+    if (mappedCategory && mappedCategory !== 'misc') {
+      addTag(mappedCategory, tag)
+      return
+    }
+    if (/^(中文|漢化|汉化|中国翻訳|中国語)$/i.test(tag)) {
+      addTag('language', 'chinese')
+      addTag('language', 'translated')
+      return
+    }
+    remainTags.push(tag)
+  })
+  const scrapedSet = new Set(scrapedTags)
+  book.tags.misc = _.uniq([
+    ...(book.tags.misc || []).filter(tag => !scrapedSet.has(tag)),
+    ...remainTags
+  ])
+  if (!book.tags.misc.length) delete book.tags.misc
+  if (wnacgCategory) {
+    book.category = resolveWnacgCategory(wnacgCategory)
+  }
+  book.url = album.url
+  book.comments = comments
+  book.status = 'tagged'
+  await saveBook(book)
+}
+const getBooksMetadataWnacg = async (bookList, gap = 1500) => {
+  const timer = ms => new Promise(res => setTimeout(res, ms))
+  const messageInstance = ElMessage({
+    message: t('c.gettingMetadata'),
+    type: 'success',
+    duration: 0,
+    showClose: true
+  })
+  for (let i = 0; i < bookList.length; i++) {
+    ipcRenderer.invoke('set-progress-bar', (i + 1) / bookList.length)
+    const book = bookList[i]
+    try {
+      await getBookInfoFromWnacg(book)
+    } catch (error) {
+      book.status = 'tag-failed'
+      await saveBook(book)
+      console.error(error)
+    }
+    await timer(gap)
+  }
+  messageInstance.close()
+  ipcRenderer.invoke('set-progress-bar', -1)
+  printMessage('success', t('c.getMetadataComplete'))
+}
+
 defineExpose({
   dialogVisibleEhSearch,
   openSearchDialog,
   getBookInfo,
   getBooksMetadata,
+  getBooksMetadataWnacg,
 })
 
 </script>

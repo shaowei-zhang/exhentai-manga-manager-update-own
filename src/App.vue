@@ -1,9 +1,8 @@
 <template>
   <el-config-provider :locale="localeFile">
     <div id="progressbar" :style="{ width: progress + '%' }"></div>
-    <el-button class="fullscreen-button" circle :icon="FullScreen" size="large" @click="switchFullscreen"></el-button>
-    <el-row :gutter="20" class="book-search-bar" align="middle">
-      <el-col :span="3" class="brand-col">
+    <div class="app-shell">
+      <aside class="app-sidebar">
         <div class="app-brand">
           <img class="app-brand-logo" src="./assets/logo.png" alt="" />
           <div class="app-brand-text">
@@ -11,94 +10,113 @@
             <span class="app-brand-sub">{{ $t('m.appSubtitle') }}</span>
           </div>
         </div>
-      </el-col>
-      <el-col :span="1">
-        <el-button class="header-tool" type="primary" :icon="TreeViewAlt" @click="$refs.FolderTreeRef.openFolderTree()" :title="$t('m.folderTree')"></el-button>
-      </el-col>
-      <el-col :span="7">
-        <el-autocomplete
-          :model-value="searchString"
-          :fetch-suggestions="querySearch"
-          @keyup.enter="searchBook"
-          @change="handleSearchStringChange"
-          @input="handleInput"
-          clearable
-          :trigger-on-focus="false"
-          class="search-input"
-        >
-          <template #default="{ item }">
-            <span class="autocomplete-label">{{ item.label }}</span>
-            <span class="autocomplete-value">{{ item.value }}</span>
-          </template>
-        </el-autocomplete>
-      </el-col>
-      <el-col :span="1">
-        <el-button class="header-tool" type="primary" :icon="Search32Filled" @click="searchBook" :title="$t('m.search')"></el-button>
-      </el-col>
-      <el-col :span="1">
-        <el-button class="header-tool" :icon="MdShuffle" @click="shuffleBook" :title="$t('m.shuffle')"></el-button>
-      </el-col>
-      <el-col :span="1">
-        <el-button class="header-tool" type="primary" :icon="MdRefresh" :title="$t('m.manualScan')"
-          @click="loadBookList(true)" :loading="buttonLoadBookListLoading"></el-button>
-      </el-col>
-      <el-col :span="1">
-        <el-button class="header-tool" type="primary" :icon="MdCodeDownload" :title="$t('m.batchGetMetadata')"
-          @click="getBookListMetadata()" :loading="buttonGetMetadatasLoading"></el-button>
-      </el-col>
-      <el-col :span="1">
-        <el-button class="header-tool" :icon="ArrowTrendingLines20Filled" @click="$refs.TagGraphRef.displayTagGraph()" :title="$t('m.tagAnalysis')"></el-button>
-      </el-col>
-      <el-col :span="1">
-        <el-button class="header-tool" :icon="SettingIcon" @click="$refs.SettingRef.dialogVisibleSetting = true" :title="$t('m.setting')"></el-button>
-      </el-col>
-      <el-col :span="3">
-        <el-select :placeholder="$t('m.sort_filter')" @change="handleSortChange" clearable v-model="sortValue">
-          <el-option-group :label="$t('m.filter')">
-            <el-option :label="$t('m.all')" value=""></el-option>
-            <el-option :label="$t('m.bookmarkOnly')" value="mark"></el-option>
-            <el-option :label="$t('m.collectionOnly')" value="collection"></el-option>
-            <el-option :label="$t('m.hiddenOnly')" value="hidden"></el-option>
-            <el-option :label="$t('m.recentReadOnly')" value="recentRead"></el-option>
-          </el-option-group>
-          <el-option-group :label="$t('m.sort')">
-            <el-option :label="$t('m.shuffle')" value="shuffle"></el-option>
-            <el-option :label="$t('m.addTimeAscend')" value="addAscend"></el-option>
-            <el-option :label="$t('m.addTimeDescend')" value="addDescend"></el-option>
-            <el-option :label="$t('m.mtimeAscend')" value="mtimeAscend"></el-option>
-            <el-option :label="$t('m.mtimeDescend')" value="mtimeDescend"></el-option>
-            <el-option :label="$t('m.postTimeAscend')" value="postAscend"></el-option>
-            <el-option :label="$t('m.postTimeDescend')" value="postDescend"></el-option>
-            <el-option :label="$t('m.ratingAscend')" value="scoreAscend"></el-option>
-            <el-option :label="$t('m.ratingDescend')" value="scoreDescend"></el-option>
-            <el-option :label="$t('m.readCountAscend')" value="readCountAscend"></el-option>
-            <el-option :label="$t('m.readCountDescend')" value="readCountDescend"></el-option>
-            <el-option :label="$t('m.artistAscend')" value="artistAscend"></el-option>
-            <el-option :label="$t('m.artistDescend')" value="artistDescend"></el-option>
-            <el-option :label="$t('m.titleAscend')" value="titleAscend"></el-option>
-            <el-option :label="$t('m.titleDescend')" value="titleDescend"></el-option>
-            <el-option :label="$t('m.pageAscend')" value="pageAscend"></el-option>
-            <el-option :label="$t('m.pageDescend')" value="pageDescend"></el-option>
-          </el-option-group>
-        </el-select>
-      </el-col>
-      <el-col :span="4">
-        <div class="manage-group">
-          <el-button class="header-tool" v-if="!editTagView && !editCollectionView"
-            @click="$refs.EditViewRef.enterEditCollectionView()" :icon="CicsSystemGroup" :title="$t('m.manageCollection')"></el-button>
-          <template v-if="editCollectionView">
-            <el-button class="header-tool" type="primary" @click="$refs.EditViewRef.addCollection()" :icon="Collections24Regular" :title="$t('m.addCollection')"></el-button>
-            <el-button class="header-tool" type="primary" @click="$refs.EditViewRef.editCollection()" :icon="Edit" :title="$t('m.editCollection')"></el-button>
-            <el-button class="header-tool" type="primary" @click="$refs.EditViewRef.saveCollection()" :icon="Save16Regular" :title="$t('m.save')"></el-button>
-            <el-button class="header-tool" type="primary" @click="$refs.EditViewRef.exitCollectionView()" :icon="MdExit" :title="$t('m.exit')"></el-button>
-          </template>
-          <el-button class="header-tool" v-if="!editTagView && !editCollectionView"
-            @click="$refs.EditViewRef.enterEditTagView()" :icon="TagGroup" :title="$t('m.manageTag')"></el-button>
-          <el-button class="header-tool" type="primary" v-if="editTagView"
-            @click="$refs.EditViewRef.exitEditTagView()" :icon="MdExit" :title="$t('m.exit')"></el-button>
+        <nav class="sidebar-nav">
+          <button class="sidebar-item" @click="$refs.FolderTreeRef.openFolderTree()">
+            <el-icon><component :is="TreeViewAlt" /></el-icon><span>{{ $t('m.folderTree') }}</span>
+          </button>
+          <button class="sidebar-item" @click="shuffleBook">
+            <el-icon><component :is="MdShuffle" /></el-icon><span>{{ $t('m.shuffle') }}</span>
+          </button>
+          <button class="sidebar-item" :disabled="buttonLoadBookListLoading" @click="loadBookList(true)">
+            <el-icon><component :is="MdRefresh" /></el-icon><span>{{ $t('m.manualScan') }}</span>
+          </button>
+          <button class="sidebar-item" :class="{ 'is-active': metadataMenuOpen }" @click="metadataMenuOpen = !metadataMenuOpen">
+            <el-icon><component :is="MdCodeDownload" /></el-icon><span>{{ $t('m.batchGetMetadata') }}</span>
+          </button>
+          <div v-if="metadataMenuOpen" class="sidebar-subgroup">
+            <button class="sidebar-item sidebar-subitem" :disabled="buttonGetMetadatasLoading" @click="getBookListMetadata()">
+              <el-icon><component :is="MdCodeDownload" /></el-icon><span>{{ $t('m.ehentaiMetadata') }}</span>
+            </button>
+            <button class="sidebar-item sidebar-subitem" :disabled="buttonGetMetadatasLoading" @click="getBookListMetadataWnacg()">
+              <el-icon><component :is="TagGroup" /></el-icon><span>{{ $t('m.wnacgMetadata') }}</span>
+            </button>
+          </div>
+          <button class="sidebar-item" @click="$refs.TagGraphRef.displayTagGraph()">
+            <el-icon><component :is="ArrowTrendingLines20Filled" /></el-icon><span>{{ $t('m.tagAnalysis') }}</span>
+          </button>
+          <button class="sidebar-item" v-if="!editTagView" :class="{ 'is-active': editCollectionView }"
+            @click="!editCollectionView && $refs.EditViewRef.enterEditCollectionView()">
+            <el-icon><component :is="CicsSystemGroup" /></el-icon><span>{{ $t('m.manageCollection') }}</span>
+          </button>
+          <div v-if="editCollectionView" class="sidebar-subgroup">
+            <button class="sidebar-item sidebar-subitem" @click="$refs.EditViewRef.addCollection()">
+              <el-icon><component :is="Collections24Regular" /></el-icon><span>{{ $t('m.addCollection') }}</span>
+            </button>
+            <button class="sidebar-item sidebar-subitem" @click="$refs.EditViewRef.editCollection()">
+              <el-icon><component :is="Edit" /></el-icon><span>{{ $t('m.editCollection') }}</span>
+            </button>
+            <button class="sidebar-item sidebar-subitem" @click="$refs.EditViewRef.saveCollection()">
+              <el-icon><component :is="Save16Regular" /></el-icon><span>{{ $t('m.save') }}</span>
+            </button>
+            <button class="sidebar-item sidebar-subitem" @click="$refs.EditViewRef.exitCollectionView()">
+              <el-icon><component :is="MdExit" /></el-icon><span>{{ $t('m.exit') }}</span>
+            </button>
+          </div>
+          <button class="sidebar-item" v-if="!editCollectionView" :class="{ 'is-active': editTagView }"
+            @click="!editTagView && $refs.EditViewRef.enterEditTagView()">
+            <el-icon><component :is="TagGroup" /></el-icon><span>{{ $t('m.manageTag') }}</span>
+          </button>
+          <div v-if="editTagView" class="sidebar-subgroup">
+            <button class="sidebar-item sidebar-subitem" @click="$refs.EditViewRef.exitEditTagView()">
+              <el-icon><component :is="MdExit" /></el-icon><span>{{ $t('m.exit') }}</span>
+            </button>
+          </div>
+        </nav>
+        <div class="sidebar-spacer"></div>
+        <button class="sidebar-item" @click="$refs.SettingRef.dialogVisibleSetting = true">
+          <el-icon><component :is="SettingIcon" /></el-icon><span>{{ $t('m.setting') }}</span>
+        </button>
+        <button class="sidebar-item" @click="switchFullscreen">
+          <el-icon><component :is="FullScreen" /></el-icon><span>{{ $t('m.fullscreen') }}</span>
+        </button>
+      </aside>
+      <main class="app-main" :class="{ 'detail-open': detailOpen }">
+        <div class="content-topbar">
+          <el-autocomplete
+            :model-value="searchString"
+            :fetch-suggestions="querySearch"
+            @keyup.enter="searchBook"
+            @change="handleSearchStringChange"
+            @input="handleInput"
+            clearable
+            :trigger-on-focus="false"
+            class="search-input"
+          >
+            <template #default="{ item }">
+              <span class="autocomplete-label">{{ item.label }}</span>
+              <span class="autocomplete-value">{{ item.value }}</span>
+            </template>
+          </el-autocomplete>
+          <el-button class="header-tool" type="primary" :icon="Search32Filled" @click="searchBook" :title="$t('m.search')"></el-button>
+          <el-select class="sort-select" :placeholder="$t('m.sort_filter')" @change="handleSortChange" clearable v-model="sortValue">
+            <el-option-group :label="$t('m.filter')">
+              <el-option :label="$t('m.all')" value=""></el-option>
+              <el-option :label="$t('m.bookmarkOnly')" value="mark"></el-option>
+              <el-option :label="$t('m.collectionOnly')" value="collection"></el-option>
+              <el-option :label="$t('m.hiddenOnly')" value="hidden"></el-option>
+              <el-option :label="$t('m.recentReadOnly')" value="recentRead"></el-option>
+            </el-option-group>
+            <el-option-group :label="$t('m.sort')">
+              <el-option :label="$t('m.shuffle')" value="shuffle"></el-option>
+              <el-option :label="$t('m.addTimeAscend')" value="addAscend"></el-option>
+              <el-option :label="$t('m.addTimeDescend')" value="addDescend"></el-option>
+              <el-option :label="$t('m.mtimeAscend')" value="mtimeAscend"></el-option>
+              <el-option :label="$t('m.mtimeDescend')" value="mtimeDescend"></el-option>
+              <el-option :label="$t('m.postTimeAscend')" value="postAscend"></el-option>
+              <el-option :label="$t('m.postTimeDescend')" value="postDescend"></el-option>
+              <el-option :label="$t('m.ratingAscend')" value="scoreAscend"></el-option>
+              <el-option :label="$t('m.ratingDescend')" value="scoreDescend"></el-option>
+              <el-option :label="$t('m.readCountAscend')" value="readCountAscend"></el-option>
+              <el-option :label="$t('m.readCountDescend')" value="readCountDescend"></el-option>
+              <el-option :label="$t('m.artistAscend')" value="artistAscend"></el-option>
+              <el-option :label="$t('m.artistDescend')" value="artistDescend"></el-option>
+              <el-option :label="$t('m.titleAscend')" value="titleAscend"></el-option>
+              <el-option :label="$t('m.titleDescend')" value="titleDescend"></el-option>
+              <el-option :label="$t('m.pageAscend')" value="pageAscend"></el-option>
+              <el-option :label="$t('m.pageDescend')" value="pageDescend"></el-option>
+            </el-option-group>
+          </el-select>
         </div>
-      </el-col>
-    </el-row>
     <RandomTags
       ref="randomTagsRef"
       v-if="!editTagView && !editCollectionView && !setting.disableRandomTag"
@@ -158,6 +176,8 @@
         background
       />
     </el-row>
+      </main>
+    </div>
     <el-drawer v-model="drawerVisibleCollection"
       direction="btt"
       size="calc(100vh - 60px)"
@@ -208,6 +228,7 @@
     </el-dialog>
     <BookDetailDialog
       ref="BookDetailDialogRef"
+      @detail-visible="detailOpen = $event"
       @open-content-view="openContentView"
       @open-thumbnail-view="openThumbnailView"
       @save-collection="$refs.EditViewRef.saveCollection()"
@@ -286,6 +307,8 @@ export default defineComponent({
       visibilityMap: {},
       buttonLoadBookListLoading: false,
       buttonGetMetadatasLoading: false,
+      detailOpen: false,
+      metadataMenuOpen: false,
       actionHistory: [],
       // collection
       drawerVisibleCollection: false,
@@ -704,6 +727,28 @@ export default defineComponent({
           bookList = bookList.filter(book => !book.folderHide)
         }
         await this.$refs.SearchDialogRef.getBooksMetadata(bookList, this.setting.requireGap || 10000)
+        this.buttonGetMetadatasLoading = false
+      } catch (error) {
+        this.buttonGetMetadatasLoading = false
+        console.error(error)
+      }
+    },
+    async getBookListMetadataWnacg () {
+      try {
+        this.buttonGetMetadatasLoading = true
+        let bookList
+        if (this.setting.batchTagfailedBook) {
+          bookList = this.bookList.filter(book => book.status === 'tag-failed' || book.status === 'non-tag')
+        } else {
+          bookList = this.bookList.filter(book => book.status === 'non-tag')
+        }
+        bookList = this.bookList.filter(book =>
+          bookList.includes(book) || (book.url || '').includes('wnacg.com')
+        )
+        if (this.setting.onlyGetMetadataOfSelectedFolder) {
+          bookList = bookList.filter(book => !book.folderHide)
+        }
+        await this.$refs.SearchDialogRef.getBooksMetadataWnacg(bookList, 1500)
         this.buttonGetMetadatasLoading = false
       } catch (error) {
         this.buttonGetMetadatasLoading = false
@@ -1359,21 +1404,102 @@ body
   opacity: 1
   background-color: #ffffff66
 
-// ---------- top bar ----------
-.book-search-bar
+// ---------- layout ----------
+.app-shell
+  display: flex
+  min-height: 100vh
+.app-sidebar
+  position: sticky
+  top: 0
+  display: flex
+  flex-direction: column
+  gap: 4px
+  flex: none
+  width: 212px
+  height: 100vh
+  padding: 14px 12px
+  overflow-y: auto
+  box-sizing: border-box
+  background: linear-gradient(180deg, rgba(10, 20, 40, 0.96), rgba(7, 13, 27, 0.99))
+  border-right: 1px solid rgba(59, 130, 246, 0.16)
+.sidebar-nav
+  display: flex
+  flex-direction: column
+  gap: 4px
+  margin-top: 14px
+.sidebar-spacer
+  flex: 1
+  min-height: 12px
+.sidebar-item
+  display: flex
   align-items: center
-  padding: 5px 8px
+  gap: 10px
+  width: 100%
+  min-height: 40px
+  padding: 0 12px
+  border: none
+  border-radius: 10px
+  background: transparent
+  color: var(--el-text-color-regular)
+  font-size: 13px
+  text-align: left
+  cursor: pointer
+  transition: background 0.16s ease, color 0.16s ease
+  .el-icon
+    flex: none
+    font-size: 17px
+  span
+    overflow: hidden
+    white-space: nowrap
+    text-overflow: ellipsis
+.sidebar-item:hover
+  background: rgba(59, 130, 246, 0.12)
+  color: var(--el-color-primary)
+.sidebar-item:disabled
+  opacity: 0.5
+  cursor: default
+.sidebar-item.is-active
+  background: rgba(59, 130, 246, 0.16)
+  color: var(--el-color-primary)
+.sidebar-subgroup
+  display: flex
+  flex-direction: column
+  gap: 2px
+  margin: 2px 0 6px 16px
+  padding-left: 8px
+  border-left: 1px solid rgba(59, 130, 246, 0.24)
+.sidebar-subgroup .sidebar-subitem
+  min-height: 34px
+  font-size: 12.5px
+  color: var(--el-text-color-secondary)
+  .el-icon
+    font-size: 15px
+.app-sidebar .app-brand
+  padding: 2px 4px 8px
+.app-main
+  flex: 1
+  min-width: 0
+  padding: 14px 18px 0
+  transition: padding-right 0.25s ease
+.app-main.detail-open
+  padding-right: 438px
+.content-topbar
+  display: flex
+  align-items: center
+  gap: 10px
+  padding: 8px 10px
   border: 1px solid var(--el-border-color-lighter)
   border-radius: 16px
   background: var(--el-bg-color-overlay)
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.16)
-  .el-col
-    display: flex
-    align-items: center
+  .search-input
+    flex: 1
+    min-width: 0
   .header-tool
+    flex: none
     width: 34px
     height: 34px
-    margin: 0 3px
+    margin: 0
     padding: 0
     border-radius: 10px
     border-color: transparent
@@ -1390,8 +1516,9 @@ body
   .header-tool.el-button--primary:hover
     color: #ffffff
     background: linear-gradient(180deg, #3f86ff, #2f6bdd)
-  .el-select
-    width: 100%
+  .sort-select
+    flex: none
+    width: 170px
   .el-select__wrapper
     min-height: 34px
     border-radius: 10px
@@ -1401,12 +1528,6 @@ body
     font-size: 12px
   .el-select__wrapper:hover
     border-color: var(--el-border-color-light)
-  .manage-group
-    display: flex
-    align-items: center
-    justify-content: flex-end
-    width: 100%
-    overflow: hidden
 
 .app-brand
   display: flex
@@ -1515,7 +1636,7 @@ body
 
 .book-card-frame
   min-width: 234px
-  min-height: 383px
+  min-height: 348px
   display: inline-block
   outline: none
 
