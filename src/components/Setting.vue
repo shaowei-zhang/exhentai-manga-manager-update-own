@@ -44,11 +44,8 @@
               <NameFormItem class="label-input" prependWidth="110px">
                 <template #prepend><span class="setting-label">{{$t('m.theme')}}</span></template>
                 <el-select placeholder=" " v-model="setting.theme" @change="handleThemeChange">
-                  <el-option label="Midnight Blue" value="dark exhentai"></el-option>
-                  <el-option label="Default Dark" value="dark"></el-option>
-                  <el-option label="Default Light" value="light"></el-option>
-                  <el-option label="E-Hentai" value="light e-hentai"></el-option>
-                  <el-option label="nHentai" value="dark nhentai"></el-option>
+                  <el-option label="暗色" value="dark exhentai"></el-option>
+                  <el-option label="亮色" value="light"></el-option>
                 </el-select>
               </NameFormItem>
             </div>
@@ -531,7 +528,13 @@ onMounted(() => {
       saveSetting()
 
       // default action
-      if (res.theme) changeTheme(res.theme)
+      // 仅保留暗色、亮色两个主题，旧主题值统一映射到这两个
+      const theme = (res.theme || '').includes('light') ? 'light' : 'dark exhentai'
+      if (theme !== res.theme) {
+        setting.value.theme = theme
+        saveSetting()
+      }
+      changeTheme(theme)
       await handleLanguageSet(res.language)
       if (res.showTranslation) loadTranslationFromEhTagTranslation()
       if (res.autoCheckUpdates) autoCheckUpdates(false)

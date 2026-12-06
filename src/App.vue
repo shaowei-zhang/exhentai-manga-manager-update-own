@@ -116,6 +116,18 @@
               <el-option :label="$t('m.pageDescend')" value="pageDescend"></el-option>
             </el-option-group>
           </el-select>
+          <div class="scope-switch" role="group" :title="$t('m.wnacgScopeHint')">
+            <button
+              v-for="opt in wnacgScopeOptions"
+              :key="opt.value"
+              class="scope-switch-btn"
+              :class="{ 'is-active': wnacgScope === opt.value }"
+              @click="wnacgScope = opt.value"
+            >
+              <span class="scope-label">{{ opt.label }}</span>
+              <span class="scope-count">{{ opt.count }}</span>
+            </button>
+          </div>
         </div>
     <RandomTags
       ref="randomTagsRef"
@@ -309,6 +321,7 @@ export default defineComponent({
       buttonGetMetadatasLoading: false,
       detailOpen: false,
       metadataMenuOpen: false,
+      wnacgScope: 'unsynced',
       actionHistory: [],
       // collection
       drawerVisibleCollection: false,
@@ -343,6 +356,17 @@ export default defineComponent({
       'customOptions',
       'visibleChunkDisplayBookList',
     ]),
+    wnacgScopeOptions () {
+      const total = this.bookList.length
+      const unsynced = this.bookList.filter(b => b.status !== 'tagged').length
+      const synced = total - unsynced
+      const t = this.$t.bind(this)
+      return [
+        { value: 'all',     label: t('m.scopeAll'),     count: total },
+        { value: 'unsynced', label: t('m.scopeUnsynced'), count: unsynced },
+        { value: 'synced',   label: t('m.scopeSynced'),   count: synced },
+      ]
+    },
     currentPage: {
       get () {
         return this.currentPage_
@@ -423,6 +447,9 @@ export default defineComponent({
   },
   watch: {
     bookList () {
+      this.handleSortChange(this.sortValue, this.bookList)
+    },
+    wnacgScope () {
       this.handleSortChange(this.sortValue, this.bookList)
     },
   },
@@ -737,16 +764,25 @@ export default defineComponent({
       try {
         this.buttonGetMetadatasLoading = true
         let bookList
-        if (this.setting.batchTagfailedBook) {
-          bookList = this.bookList.filter(book => book.status === 'tag-failed' || book.status === 'non-tag')
-        } else {
-          bookList = this.bookList.filter(book => book.status === 'non-tag')
+        switch (this.wnacgScope) {
+          case 'synced':
+            bookList = this.bookList.filter(book => book.status === 'tagged')
+            break
+          case 'unsynced':
+            bookList = this.bookList.filter(book => book.status !== 'tagged')
+            break
+          case 'all':
+          default:
+            bookList = [...this.bookList]
+            break
         }
-        bookList = this.bookList.filter(book =>
-          bookList.includes(book) || (book.url || '').includes('wnacg.com')
-        )
         if (this.setting.onlyGetMetadataOfSelectedFolder) {
           bookList = bookList.filter(book => !book.folderHide)
+        }
+        if (!bookList.length) {
+          this.buttonGetMetadatasLoading = false
+          this.$message.info(this.$t('m.noBookToProcess'))
+          return
         }
         await this.$refs.SearchDialogRef.getBooksMetadataWnacg(bookList, 1500)
         this.buttonGetMetadatasLoading = false
@@ -761,19 +797,16 @@ export default defineComponent({
       this.chunkList()
     },
     handleSortChange (val, bookList) {
-      if (!bookList) bookList = this.displayBookList
+      if (!bookList) bookList = this.bookList
       switch(val){
         case 'mark':
           this.displayBookList = _.filter(this.bookList, 'mark')
-          this.chunkList()
           break
         case 'collection':
           this.displayBookList = _.filter(this.bookList, 'isCollection')
-          this.chunkList()
           break
         case 'hidden':
           this.displayBookList = _.filter(this.bookList, 'hiddenBook')
-          this.chunkList()
           break
         case 'recentRead':
           const recentReads =  fetchRecentReads()
@@ -786,82 +819,75 @@ export default defineComponent({
             .filter(book => book !== undefined),
             'id'
           )
-          this.chunkList()
           break
         case 'shuffle':
           this.displayBookList = _.shuffle(bookList)
-          this.chunkList()
           break
         case 'addAscend':
           this.displayBookList = bookList.toSorted(this.sortList('date')).toReversed()
-          this.chunkList()
           break
         case 'addDescend':
           this.displayBookList = bookList.toSorted(this.sortList('date'))
-          this.chunkList()
           break
         case 'mtimeAscend':
           this.displayBookList = bookList.toSorted(this.sortList('mtime')).toReversed()
-          this.chunkList()
           break
         case 'mtimeDescend':
           this.displayBookList = bookList.toSorted(this.sortList('mtime'))
-          this.chunkList()
           break
         case 'postAscend':
           this.displayBookList = bookList.toSorted(this.sortList('posted')).toReversed()
-          this.chunkList()
           break
         case 'postDescend':
           this.displayBookList = bookList.toSorted(this.sortList('posted'))
-          this.chunkList()
           break
         case 'scoreAscend':
           this.displayBookList = bookList.toSorted(this.sortList('rating')).toReversed()
-          this.chunkList()
           break
         case 'scoreDescend':
           this.displayBookList = bookList.toSorted(this.sortList('rating'))
-          this.chunkList()
           break
         case 'readCountAscend':
           this.displayBookList = bookList.toSorted(this.sortList('readCount')).toReversed()
-          this.chunkList()
           break
         case 'readCountDescend':
           this.displayBookList = bookList.toSorted(this.sortList('readCount'))
-          this.chunkList()
           break
         case 'artistAscend':
           this.displayBookList = bookList.toSorted(this.sortList('tags.artist')).toReversed()
-          this.chunkList()
           break
         case 'artistDescend':
           this.displayBookList = bookList.toSorted(this.sortList('tags.artist'))
-          this.chunkList()
           break
         case 'titleAscend':
           this.displayBookList = bookList.toSorted((a, b) => this.getDisplayTitle(b).localeCompare(this.getDisplayTitle(a), undefined, {numeric: true, sensitivity: 'base'})).toReversed()
-          this.chunkList()
           break
         case 'titleDescend':
           this.displayBookList = bookList.toSorted((a, b) => this.getDisplayTitle(b).localeCompare(this.getDisplayTitle(a), undefined, {numeric: true, sensitivity: 'base'}))
-          this.chunkList()
           break
         case 'pageAscend':
           this.displayBookList = bookList.toSorted(this.sortList('pageCount')).toReversed()
-          this.chunkList()
           break
         case 'pageDescend':
           this.displayBookList = bookList.toSorted(this.sortList('pageCount'))
-          this.chunkList()
           break
         default:
           this.displayBookList = this.bookList
-          this.chunkList()
           break
       }
+      // wnacg scope 叠加过滤（全部/未同步/已同步）同时作用于页面展示
+      this.applyWnacgScopeFilter()
+      this.chunkList()
       localStorage.setItem('sortValue', val)
+    },
+    applyWnacgScopeFilter () {
+      if (!this.wnacgScope || this.wnacgScope === 'all') return
+      this.displayBookList = this.displayBookList.filter(b => {
+        if (b.isCollection) return true // 合集不参与状态过滤
+        if (this.wnacgScope === 'unsynced') return b.status !== 'tagged'
+        if (this.wnacgScope === 'synced') return b.status === 'tagged'
+        return true
+      })
     },
     querySearch (queryString, callback) {
       let result = []
@@ -1474,6 +1500,54 @@ body
   color: var(--el-text-color-secondary)
   .el-icon
     font-size: 15px
+.scope-switch
+  display inline-flex
+  align-items center
+  height 34px
+  padding 3px
+  border 1px solid var(--el-border-color)
+  border-radius 9px
+  background var(--el-bg-color-overlay)
+  flex-shrink 0
+  margin-left auto
+  gap 3px
+.scope-switch-btn
+  display inline-flex
+  align-items center
+  gap 5px
+  height 28px
+  padding 0 11px
+  border none
+  border-radius 6px
+  background transparent
+  color var(--el-text-color-secondary)
+  font-size 12.5px
+  font-weight 500
+  cursor pointer
+  transition background 0.15s, color 0.15s, box-shadow 0.15s
+  &:hover
+    color var(--el-text-color-primary)
+    background var(--el-fill-color-light)
+  &.is-active
+    background var(--el-color-primary)
+    color #fff
+    box-shadow 0 2px 6px rgba(59, 130, 246, 0.32)
+    .scope-count
+      background rgba(255, 255, 255, 0.22)
+      color #fff
+.scope-label
+  white-space nowrap
+.scope-count
+  flex-shrink 0
+  min-width 18px
+  height 17px
+  padding 0 5px
+  border-radius 9px
+  background var(--el-fill-color)
+  color var(--el-text-color-secondary)
+  font-size 10.5px
+  line-height 17px
+  text-align center
 .app-sidebar .app-brand
   padding: 2px 4px 8px
 .app-main
@@ -1665,6 +1739,91 @@ body
 
 html.light
   color-scheme: light
+  background-color: #eef2f9
+  background-image: radial-gradient(1200px 560px at 8% -14%, rgba(59, 130, 246, 0.10), transparent 62%), linear-gradient(180deg, #f6f9fd 0%, #eef2f9 55%, #e9eef7 100%)
+  background-attachment: fixed
+  --el-color-primary: #3b82f6
+  --el-color-primary-light-3: #6ba0f8
+  --el-color-primary-light-5: #9dc0ff
+  --el-color-primary-light-7: #cfe0ff
+  --el-color-primary-light-8: #e1ecff
+  --el-color-primary-light-9: #eef4ff
+  --el-color-primary-dark-2: #2f6bdd
+  --el-bg-color: #ffffff
+  --el-bg-color-page: #eef2f9
+  --el-bg-color-overlay: #ffffff
+  --el-text-color-primary: #1c2a44
+  --el-text-color-regular: #41536f
+  --el-text-color-secondary: #6b7c96
+  --el-text-color-placeholder: #9aa8bd
+  --el-text-color-disabled: #b3bfd0
+  --el-border-color: #d7e0ee
+  --el-border-color-light: #e2e8f3
+  --el-border-color-lighter: #eaeff7
+  --el-border-color-extra-light: #f1f5fa
+  --el-border-color-dark: #c3cfdf
+  --el-border-color-darker: #adbbcf
+  --el-fill-color: #eef2f8
+  --el-fill-color-light: #f2f5fa
+  --el-fill-color-lighter: #f5f7fb
+  --el-fill-color-extra-light: #f8fafd
+  --el-fill-color-dark: #e6ecf5
+  --el-fill-color-darker: #dbe3ef
+  --el-fill-color-blank: #ffffff
+  --el-mask-color: rgba(15, 28, 51, 0.40)
+  --el-mask-color-extra-light: rgba(15, 28, 51, 0.16)
+  --el-box-shadow-light: 0 10px 30px rgba(28, 45, 80, 0.10)
+  --el-box-shadow: 0 16px 40px rgba(28, 45, 80, 0.14)
+  --el-box-shadow-dark: 0 24px 60px rgba(28, 45, 80, 0.18)
+
+  .app-sidebar
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.96), rgba(243, 247, 252, 0.99))
+    border-right: 1px solid rgba(59, 130, 246, 0.15)
+  .sidebar-subgroup
+    border-left-color: rgba(59, 130, 246, 0.20)
+  .content-topbar
+    box-shadow: 0 10px 26px rgba(28, 45, 80, 0.08)
+  .book-card
+    box-shadow: 0 8px 20px rgba(28, 45, 80, 0.08)
+  .book-card-frame:hover .book-card, .book-card-frame:focus .book-card
+    box-shadow: 0 16px 30px rgba(28, 45, 80, 0.16), 0 0 0 1px rgba(59, 130, 246, 0.25)
+  .el-dialog:not(.is-fullscreen)
+    border: 1px solid var(--el-border-color-light)
+    background: linear-gradient(180deg, #ffffff 0%, #f8fafd 100%)
+    box-shadow: 0 30px 70px rgba(28, 45, 80, 0.18)
+  .el-dialog__header
+    padding: 18px 22px 10px
+  .el-dialog__title
+    font-weight: 600
+    color: var(--el-text-color-primary)
+  .el-dialog__body
+    padding: 6px 22px 20px
+  .el-drawer
+    background: linear-gradient(180deg, #ffffff 0%, #f7fafd 100%)
+    border-left: 1px solid var(--el-border-color-light)
+  .el-drawer.ltr
+    border-left: none
+    border-right: 1px solid var(--el-border-color-light)
+  .el-message-box
+    border: 1px solid var(--el-border-color-light)
+    background: linear-gradient(180deg, #ffffff 0%, #f8fafd 100%)
+  .el-dialog.dialog-detail
+    border-left: 1px solid var(--el-border-color-light)
+    background: linear-gradient(180deg, #ffffff 0%, #f7fafd 100%)
+    box-shadow: -20px 0 50px rgba(28, 45, 80, 0.16)
+  ::-webkit-scrollbar
+    width: 10px
+    height: 10px
+  ::-webkit-scrollbar-track
+    background: transparent
+  ::-webkit-scrollbar-thumb
+    border: 2px solid transparent
+    border-radius: 999px
+    background-color: rgba(91, 124, 178, 0.28)
+    background-clip: content-box
+  ::-webkit-scrollbar-thumb:hover
+    background-color: rgba(91, 124, 178, 0.45)
+    background-clip: content-box
 
 html.exhentai
   color-scheme: dark

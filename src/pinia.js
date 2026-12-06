@@ -219,16 +219,37 @@ export const useAppStore = defineStore('appStore', {
     },
     getDisplayTitle (book) {
       if (book.isCollection) return book.title
+      let raw
       switch (this.setting.displayTitle) {
         case 'englishTitle':
-          return book.title
+          raw = book.title
+          break
         case 'japaneseTitle':
-          return book.title_jpn || book.title
+          raw = book.title_jpn || book.title
+          break
         case 'filename':
-          return this.returnFileName(book)
+          raw = this.returnFileName(book)
+          break
         default:
-          return book.title_jpn || book.title || this.returnFileName(book)
+          raw = book.title_jpn || book.title || this.returnFileName(book)
       }
+      return this.cleanDisplayTitle(raw)
+    },
+    // 从标题里剥掉 [汉化组]/[中国翻訳]/[DL版]/[有修正]/[无修正] 这类尾部噪音段
+    cleanDisplayTitle (raw) {
+      if (!raw) return ''
+      let s = String(raw)
+        // 先剥 .zip.zip/.rar.zip 这类双扩展名（先去扩展名再处理括号更稳）
+        .replace(/\.(zip|rar|7z|cbr|cbz|pdf|epub)\.(zip|rar|7z|cbr|cbz|pdf|epub)(?=[^\s]*$)/i, '')
+        // 剥所有 [...] 其中包含汉化/翻訳/版本/修正/语言/平台 等噪音关键词（连带汉化组名）
+        .replace(/\[[^\]]*(汉化|漢化|中国翻訳|中国語|翻譯|翻译|DL版|Digital|有修正|無修正|无修正|中文|日文|英文|買動漫|疏碼|AI翻訳|AI去碼|未来数位|雑草|汉化组|漢化組|個人漢化|个人汉化)[^\]]*\]/gi, ' ')
+        // 剥单独出现的纯噪音括号段
+        .replace(/\[(中国翻訳|中国語|漢化|汉化|中文|chinese|translated|dl版|digital|有修正|無修正|无修正|ai翻訳|ai去碼|疏碼|買動漫|雑草|未修正|無码|无码|修正版)\]/gi, ' ')
+        // 统一空白
+        .replace(/\s+/g, ' ')
+        .trim()
+      // 如果清理后结果为空（原串全是噪音），返回原始串兜底
+      return s === '' ? raw : s
     },
     async resetMetadata (book) {
       book.title = this.returnFileName(book)

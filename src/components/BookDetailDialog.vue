@@ -741,4 +741,23 @@ defineExpose({
     flex: 0 0 100% !important
     width: 100% !important
     max-width: 100% !important
+
+// ---------- light theme ----------
+html.light
+  .book-detail-card
+    .detail-meta
+      border-color: var(--el-border-color-light)
+      background: rgba(255, 255, 255, 0.85)
+    .book-detail-cover
+      box-shadow: 0 18px 40px rgba(28, 45, 80, 0.20)
+  .book-tag-frame
+    border-color: var(--el-border-color-light)
+    background: rgba(255, 255, 255, 0.75)
+  .detail-section-title
+    border-top-color: var(--el-border-color-lighter)
+  .book-comment
+    border-bottom-color: var(--el-border-color-extra-light)
+  .detail-info
+    .el-descriptions__row
+      border-bottom-color: var(--el-border-color-extra-light)
 </style>

@@ -396,10 +396,102 @@ const normalizeWnacgTitle = (str) => (str || '')
   .replace(/\[[^\]]*\]/g, ' ')
   .replace(/[（(][^）)]*[）)]/g, ' ')
   .replace(/\.(zip|rar|7z|cbr|cbz|pdf|epub)$/i, '')
+  .replace(/[～ー—]/g, ' ')
+  .replace(/[|｜│]/g, ' ')
   .replace(/[^\p{L}\p{N}]+/gu, ' ')
   .trim()
+
+// 绅士漫画搜索关键词构造：只保留作品主标题，剔除作者/汉化/标注等噪音段
+const WNACG_NOISE_TOKENS = new Set([
+  '中国翻訳', '中国語', '漢化', '汉化', '中文', 'chinese', 'translated',
+  'dl版', 'digital', '無修正', '无修正', 'ai翻訳', 'ai去碼', '疏碼',
+  '未来数位中文版', '買動漫', '雑草',
+])
+const WNACG_NOISE_PATTERNS = [
+  /[^\s]*(汉化组|漢化組|汉化|漢化)/g,
+  /[^\s]*(个人汉化|個人翻譯|个人翻|个人翻译)/g,
+  /无毒漢化組|无毒汉化组/g,
+  /空気系/g,
+  /最爱福瑞/g,
+  /脸肿/g,
+  /不咕鸟汉化/g,
+  /鬼畜王汉化/g,
+  /两面包夹/g,
+  /不可視漢化/g,
+  /無邪気漢化/g,
+  /鼠湾汉化/g,
+  /羅莎莉亞漢化/g,
+  /篆儀通文書坊漢化/g,
+  /心海汉化组/g,
+  /鋼華團漢化組|钢华团汉化组/g,
+  /兔司姬漢化組/g,
+  /MingZ同学个人汉化/g,
+  /空中貓個人製作/g,
+  /路人骑士汉化组/g,
+  /丧尸/g,
+  /最愛大屁屁/g,
+  /嗶咔嗶咔/g,
+  /朔夜漢化/g,
+]
+const stripWnacgNoises = (raw) => {
+  let s = (raw || '')
+    .replace(/\.(zip|rar|7z|cbr|cbz|pdf|epub)(?:\.(zip|rar|7z|cbr|cbz))*$/i, '')
+    // 剥所有 [...]、[...] 里允许嵌套
+    .replace(/\[[^\[\]]*\]/g, ' ')
+    // 剥所有 ( ... ) 和 （ ... ）
+    .replace(/[（(][^（()）)]*[）)]/g, ' ')
+    // 剥直角引号 「 ... 」 『 ... 』
+    .replace(/[「『][^「』」]*[」』]/g, ' ')
+  WNACG_NOISE_PATTERNS.forEach(re => { s = s.replace(re, ' ') })
+  // 剥掉尾部/头部的噪音词（独立 token）
+  const tokens = s.split(/[\s～｜|_\-・]+/).filter(Boolean)
+  const kept = tokens.filter(t => !WNACG_NOISE_TOKENS.has(t.toLowerCase()))
+  s = kept.join(' ')
+  // 最终分隔符归一：全角/特殊 → 普通半角空格
+  s = s.replace(/[～ー—]/g, ' ')
+  s = s.replace(/[|｜│]/g, ' ')
+  s = s.replace(/[（(]/g, ' ')
+  s = s.replace(/[）)]/g, ' ')
+  s = s.replace(/[「『]/g, ' ')
+  s = s.replace(/[」』]/g, ' ')
+  s = s.replace(/[_\-·・~]/g, ' ')
+  s = s.replace(/\s+/g, ' ').trim()
+  return s
+}
+const buildWnacgKeywordCandidates = (raw) => {
+  const base = stripWnacgNoises(raw)
+  const push = (arr, s) => {
+    s = (s || '').trim()
+    if (s && s.length >= 2 && arr.indexOf(s) < 0) arr.push(s)
+  }
+  const result = []
+  // 1. 完整版（已清洗分隔符 + 无噪音）
+  push(result, base)
+  const tokens = base.split(/\s+/).filter(t => t.length >= 2)
+  // 2. 第一个空格前的 token —— 很多作品在第一个空格处就是完整标题
+  if (tokens[0]) push(result, tokens[0])
+  // 3. 最后一个 token —— 当开头是「作者 标题」模式时，最后一个往往是标题
+  if (tokens.length >= 2) push(result, tokens[tokens.length - 1])
+  // 4. 最长的单个 token（处理标题内嵌空格时）
+  if (tokens.length > 1) {
+    const longest = tokens.slice().sort((a, b) => b.length - a.length)[0]
+    push(result, longest)
+  }
+  // 5. 相邻两 token 的组合（1+2、2+3...）—— 处理「寝ている妹 弄る兄」这类
+  for (let i = 0; i + 1 < tokens.length; i++) {
+    push(result, `${tokens[i]} ${tokens[i + 1]}`)
+  }
+  // 6. 去掉开头第一个 [...] 后的原始串（兜底）
+  const fallback = (raw || '')
+    .replace(/^\s*\[[^\]]*\]\s*/, '')
+    .replace(/\.(zip|rar|7z|cbr|cbz|pdf|epub)(?:\.(zip|rar|7z|cbr|cbz))*$/i, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+  push(result, fallback)
+  return result
+}
 const getWnacgHtml = (url) => ipcRenderer.invoke('get-wnacg-html', url)
-const searchWnacgAlbum = async (keyword) => {
+const searchWnacgAlbum = async (keyword, minScore = 2) => {
   const html = await getWnacgHtml(`https://www.wnacg.com/search/?q=${encodeURIComponent(keyword)}`)
   if (!html) return null
   const doc = new DOMParser().parseFromString(html, 'text/html')
@@ -415,25 +507,38 @@ const searchWnacgAlbum = async (keyword) => {
   })
   if (!candidates.length) return null
   const keywordNorm = normalizeWnacgTitle(keyword)
-  const keywordWords = keywordNorm.split(' ').filter(word => word.length > 1)
+  const keywordWords = keywordNorm.split(' ').filter(word => word.length >= 2)
   const scored = candidates.map(candidate => {
     const titleNorm = normalizeWnacgTitle(candidate.title)
     let score = 0
     if (keywordNorm && titleNorm) {
-      if (titleNorm.includes(keywordNorm) || keywordNorm.includes(titleNorm)) score += 5
+      if (titleNorm === keywordNorm) score += 10
+      else if (titleNorm.includes(keywordNorm) || keywordNorm.includes(titleNorm)) score += 5
       score += keywordWords.filter(word => titleNorm.includes(word)).length
     }
     return { ...candidate, score }
   })
   scored.sort((a, b) => b.score - a.score)
-  return scored[0]
+  const top = scored[0]
+  if (!top || top.score < minScore) return null
+  // 若前两名分数接近，进一步挑标题长度最接近关键词的那个（避免极短片段误匹配）
+  if (scored.length >= 2 && Math.abs(scored[0].score - scored[1].score) <= 1) {
+    const lenDiff = (s) => Math.abs(normalizeWnacgTitle(s.title).length - keywordNorm.length)
+    const best = scored.slice(0, Math.min(3, scored.length)).sort((a, b) => lenDiff(a) - lenDiff(b))[0]
+    return best
+  }
+  return top
 }
 const getBookInfoFromWnacg = async (book) => {
   const rawKeyword = returnTrimFileName(book)
-  const cleanedKeyword = rawKeyword.replace(/^\s*\[[^\]]*\]\s*/, '').trim() || rawKeyword
-  let album = await searchWnacgAlbum(cleanedKeyword)
-  if (!album && cleanedKeyword !== rawKeyword) album = await searchWnacgAlbum(rawKeyword)
-  if (!album) throw new Error('No wnacg search result')
+  const candidates = buildWnacgKeywordCandidates(rawKeyword)
+  let album = null
+  let triedKeyword = ''
+  for (const kw of candidates) {
+    const found = await searchWnacgAlbum(kw)
+    if (found) { album = found; triedKeyword = kw; break }
+  }
+  if (!album) throw new Error(`No wnacg search result (tried: ${candidates.join(' | ')})`)
   const html = await getWnacgHtml(album.url)
   if (!html) throw new Error('Empty wnacg album page')
   const doc = new DOMParser().parseFromString(html, 'text/html')

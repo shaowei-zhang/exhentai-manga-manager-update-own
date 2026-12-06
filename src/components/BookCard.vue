@@ -16,7 +16,7 @@
         :color="book.mark ? '#f7b731' : 'rgba(232, 241, 255, 0.8)'"
         class="book-card-mark" @click.stop="switchMark(book)"
       ><BookmarkTwotone /></el-icon>
-      <div class="book-cover-caption">
+      <div class="book-cover-overlay">
         <div class="collect-tag" v-if="filterCollectTag(book.tags).length">
           <el-tag
             v-for="tag in filterCollectTag(book.tags)" :key="tag.id"
@@ -27,22 +27,22 @@
             effect="dark"
           >{{tag.letter}}:{{resolvedTranslation[tag.cat]?.[tag.tag]?.name || tag.tag}}</el-tag>
         </div>
-        <p class="book-title"
-          @contextmenu="onMangaTitleContextMenu($event, book)"
-          :title="getDisplayTitle(book)"
-        >{{getDisplayTitle(book)}}</p>
-        <div class="book-cover-meta">
-          <el-tag class="book-card-pagecount" size="small" effect="dark"
-            :type="book.pageDiff ? 'danger' : 'info'"
-          >{{ book.pageDiff ? `${book.pageCount}|${book.filecount}P` : `${book.pageCount}P` }}</el-tag>
-          <el-tag
-            class="book-status-tag"
-            size="small"
-            effect="dark"
-            :type="book.status === 'non-tag' ? 'info' : book.status === 'tagged' ? 'success' : 'warning'"
-            @click.stop="$emit('searchFromTag', book.status)"
-          >{{book.status}}</el-tag>
-        </div>
+      </div>
+    </div>
+    <div class="book-info">
+      <p class="book-title"
+        @contextmenu="onMangaTitleContextMenu($event, book)"
+        :title="getDisplayTitle(book)"
+      >{{getDisplayTitle(book)}}</p>
+      <div class="book-meta-row">
+        <span class="book-pagecount">
+          <span v-if="book.pageDiff" class="diff-num">{{book.pageCount}} | </span>{{ book.pageDiff ? book.filecount + 'P' : book.pageCount + 'P' }}
+        </span>
+        <span
+          class="book-status-chip"
+          :class="'status-' + (book.status || 'non-tag')"
+          @click.stop="$emit('searchFromTag', book.status)"
+        >{{book.status === 'tagged' ? '已同步' : book.status === 'tag-failed' ? '未抓取' : '未同步'}}</span>
       </div>
     </div>
   </div>
@@ -121,7 +121,7 @@ const onMangaTitleContextMenu = (e, book) => {
   border: 1px solid var(--el-border-color-lighter)
   border-radius: 14px
   background: var(--el-bg-color-overlay)
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.18)
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.14)
   position: relative
   text-align: left
   cursor: pointer
@@ -130,7 +130,7 @@ const onMangaTitleContextMenu = (e, book) => {
 .book-card-frame:focus .book-card
   transform: translateY(-3px)
   border-color: rgba(59, 130, 246, 0.55)
-  box-shadow: 0 18px 36px rgba(3, 10, 30, 0.5), 0 0 0 1px rgba(59, 130, 246, 0.35)
+  box-shadow: 0 18px 36px rgba(3, 10, 30, 0.25), 0 0 0 1px rgba(59, 130, 246, 0.35)
 .book-cover-frame
   overflow: hidden
   background: var(--el-fill-color-light)
@@ -139,48 +139,65 @@ const onMangaTitleContextMenu = (e, book) => {
 .book-cover
   display: block
   width: 100%
-  height: 330px
+  height: 300px
   object-fit: cover
   transition: transform 0.35s ease
 .book-card-frame:hover .book-cover
   transform: scale(1.03)
-.book-cover-caption
+.book-cover-overlay
   position: absolute
-  right: 0
   bottom: 0
   left: 0
-  padding: 42px 9px 9px
-  background: linear-gradient(180deg, rgba(4, 8, 18, 0) 0%, rgba(4, 8, 18, 0.55) 46%, rgba(4, 8, 18, 0.94) 100%)
+  right: 0
+  padding: 12px 9px 6px
+  background: linear-gradient(180deg, rgba(4, 8, 18, 0) 0%, rgba(4, 8, 18, 0.45) 60%, rgba(4, 8, 18, 0.72) 100%)
   pointer-events: none
+.book-info
+  padding: 9px 12px 10px
 .book-title
   display: -webkit-box
   height: 34px
-  margin: 0
+  margin: 0 0 6px
   overflow: hidden
   font-size: 13px
   font-weight: 600
   line-height: 17px
-  color: #f3f7ff
-  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.65)
+  color: var(--el-text-color-primary)
   cursor: pointer
-  pointer-events: auto
   -webkit-box-orient: vertical
   -webkit-line-clamp: 2
-.book-cover-meta
+.book-meta-row
   display: flex
   align-items: center
   justify-content: space-between
-  margin-top: 5px
-  pointer-events: auto
-.book-card-pagecount, .book-status-tag
+  font-size: 11px
+  color: var(--el-text-color-secondary)
+.book-pagecount
+  line-height: 1
+  .diff-num
+    color: var(--el-color-danger)
+.book-status-chip
+  display: inline-flex
+  align-items: center
   height: 18px
-  padding: 0 6px
-  border-width: 0
-  border-radius: 6px
-  font-size: 10px
+  padding: 0 7px
+  border-radius: 999px
+  font-size: 10.5px
   line-height: 18px
-.book-status-tag
+  font-weight: 600
   cursor: pointer
+  transition: filter 0.15s
+  &:hover
+    filter: brightness(1.1)
+  &.status-tagged
+    background: rgba(64, 160, 120, 0.16)
+    color: var(--el-color-success)
+  &.status-tag-failed
+    background: rgba(230, 162, 60, 0.18)
+    color: var(--el-color-warning)
+  &.status-non-tag
+    background: rgba(100, 120, 160, 0.18)
+    color: var(--el-text-color-secondary)
 .book-card-mark
   position: absolute
   top: 8px
@@ -208,7 +225,7 @@ const onMangaTitleContextMenu = (e, book) => {
   background: rgba(214, 69, 96, 0.85) !important
   color: #ffffff !important
 .collect-tag
-  margin: 0 0 5px
+  margin: 0
   overflow: hidden
   white-space: nowrap
   pointer-events: auto
